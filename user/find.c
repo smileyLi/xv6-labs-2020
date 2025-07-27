@@ -51,18 +51,12 @@ void find(char* filepath, char* targetname) {
                 memcpy(p, de.name, DIRSIZ);
                 p[DIRSIZ] = 0;
                 
-                // 检查当前条目是否匹配
-                if(strcmp(de.name, targetname) == 0) {
-                    printf("%s\n", buf);
-                }
-                
                 find(buf, targetname);
             }
             close(fd);
             break;
             
-        case T_FILE:
-        case T_DEVICE: {
+        case T_FILE: {
             char *filename = getfilename(filepath);
             if(filename == 0) {
                 if(strcmp(filepath, targetname) == 0)
