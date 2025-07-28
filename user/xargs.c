@@ -16,14 +16,6 @@ int main(int argc, char* argv[])
     char buf[buf_size] = { 0 };
     int s = read(0, buf, buf_size);
 
-    if(s < 0){
-        exit(1);
-    }
-    else if(s == 0){
-        argv[argc] = 0;
-        exec(argv[1], argv + 1);
-    }
-
     char *newargv[MAXARG];
     int newargc = 0;
     for(int i = 1; i < argc; i++){
