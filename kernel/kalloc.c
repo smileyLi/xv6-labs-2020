@@ -29,7 +29,7 @@ kinit()
   for(int i = 0; i < NCPU; i++){
     char name[9] = {0};
     snprintf(name, 8, "kmem-%d", i);
-    initlock(&kmem.lock, "kmem");
+    initlock(&kmem[i].lock, "kmem");
   }
    freerange(end, (void*)PHYSTOP);
 }
