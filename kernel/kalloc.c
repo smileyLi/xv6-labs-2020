@@ -21,13 +21,67 @@ struct run {
 struct {
   struct spinlock lock;
   struct run *freelist;
+  char *ref_page;
+  int page_count;
+  char *end_index;
 } kmem;
+
+int
+pagecount(void *pa_start, void *pa_end)
+{
+  char *p;
+  int count = 0;
+  p = (char*)PGROUNDUP((uint64)pa_start);
+  for(; p + PGSIZE <= (char*)pa_end; p += PGSIZE){
+    count++;
+  }
+
+  return count;
+}
 
 void
 kinit()
 {
   initlock(&kmem.lock, "kmem");
-  freerange(end, (void*)PHYSTOP);
+  kmem.page_count = pagecount(end, (void *)PHYSTOP);
+
+  kmem.ref_page = end;
+  for(int i = 0; i < kmem.page_count; i++){
+    kmem.ref_page[i] = 0;
+  }
+  kmem.end_index = kmem.ref_page + kmem.page_count;
+
+  freerange(kmem.end_index, (void*)PHYSTOP);
+}
+
+int
+page_index(uint64 pa)
+{
+  pa = PGROUNDDOWN(pa);
+  int i = (pa - (uint64)kmem.end_index) / PGSIZE;
+  if(i < 0 || i >= kmem.page_count){
+    panic("page_index illegal");
+  }
+
+  return i;
+}
+
+void
+incr(void *pa)
+{
+  int index = page_index((uint64) pa);
+  acquire(&kmem.lock);
+  kmem.ref_page[index]++;
+  release(&kmem.lock);
+}
+
+void
+desc(void *pa)
+{
+  int index = page_index((uint64)pa);
+  acquire(&kmem.lock);
+  kmem.ref_page[index]--;
+  release(&kmem.lock);
 }
 
 void
@@ -46,6 +100,15 @@ freerange(void *pa_start, void *pa_end)
 void
 kfree(void *pa)
 {
+  int index = page_index((uint64) pa);
+  if(kmem.ref_page[index] > 1){
+    desc(pa);
+    return;
+  }
+
+  if(kmem.ref_page[index] == 1){
+    desc(pa);
+  }
   struct run *r;
 
   if(((uint64)pa % PGSIZE) != 0 || (char*)pa < end || (uint64)pa >= PHYSTOP)
@@ -76,7 +139,9 @@ kalloc(void)
     kmem.freelist = r->next;
   release(&kmem.lock);
 
-  if(r)
+  if(r){
     memset((char*)r, 5, PGSIZE); // fill with junk
+    incr(r);
+  }
   return (void*)r;
 }
