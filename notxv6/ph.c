@@ -25,6 +25,14 @@ now()
  return tv.tv_sec + tv.tv_usec / 1000000.0;
 }
 
+pthread_mutex_t locks[NBUCKET]; // one lock per bucket
+
+void init_locks() {
+  for (int i = 0; i < NBUCKET; i++) {
+    pthread_mutex_init(&locks[i], NULL);
+  }
+}
+
 static void 
 insert(int key, int value, struct entry **p, struct entry *n)
 {
@@ -40,6 +48,8 @@ void put(int key, int value)
 {
   int i = key % NBUCKET;
 
+  pthread_mutex_lock(&locks[i]); //加bucket锁
+
   // is the key already present?
   struct entry *e = 0;
   for (e = table[i]; e != 0; e = e->next) {
@@ -53,6 +63,8 @@ void put(int key, int value)
     // the new is new.
     insert(key, value, &table[i], table[i]);
   }
+  
+  pthread_mutex_unlock(&locks[i]); //释放bucket锁
 }
 
 static struct entry*
@@ -60,12 +72,14 @@ get(int key)
 {
   int i = key % NBUCKET;
 
+  pthread_mutex_lock(&locks[i]); //加bucket锁
 
   struct entry *e = 0;
   for (e = table[i]; e != 0; e = e->next) {
     if (e->key == key) break;
   }
 
+  pthread_mutex_unlock(&locks[i]); //释放bucket锁
   return e;
 }
 
@@ -99,6 +113,8 @@ get_thread(void *xa)
 int
 main(int argc, char *argv[])
 {
+  init_locks();
+  
   pthread_t *tha;
   void *value;
   double t1, t0;

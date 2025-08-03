@@ -7,11 +7,14 @@
 static int nthread = 1;
 static int round = 0;
 
+static __thread int thread_flag = 0;
+
 struct barrier {
   pthread_mutex_t barrier_mutex;
   pthread_cond_t barrier_cond;
   int nthread;      // Number of threads that have reached this round of the barrier
   int round;     // Barrier round
+  int flag;
 } bstate;
 
 static void
@@ -20,6 +23,8 @@ barrier_init(void)
   assert(pthread_mutex_init(&bstate.barrier_mutex, NULL) == 0);
   assert(pthread_cond_init(&bstate.barrier_cond, NULL) == 0);
   bstate.nthread = 0;
+  bstate.round = 0;
+  bstate.flag = 0;
 }
 
 static void 
@@ -30,7 +35,23 @@ barrier()
   // Block until all threads have called barrier() and
   // then increment bstate.round.
   //
-  
+
+  pthread_mutex_lock(&bstate.barrier_mutex);
+  thread_flag = !thread_flag;
+  // 等上一轮的最后一个抵达的人来翻页
+  while (thread_flag == bstate.flag) {
+    pthread_cond_wait(&bstate.barrier_cond, &bstate.barrier_mutex);
+  }
+  int arrived = ++bstate.nthread;
+  if (arrived == nthread) {// 最后一个抵达的,翻页并唤醒前N-1个在沉睡的线程
+    bstate.round++;
+    bstate.flag = !bstate.flag;
+    bstate.nthread = 0;
+    pthread_cond_broadcast(&bstate.barrier_cond);
+  } else {// 主动沉睡 等待这一轮的结束并被唤醒
+    pthread_cond_wait(&bstate.barrier_cond, &bstate.barrier_mutex);
+  }
+  pthread_mutex_unlock(&bstate.barrier_mutex);
 }
 
 static void *
